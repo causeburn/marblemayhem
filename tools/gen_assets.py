@@ -21,7 +21,7 @@ RAD, clamp, px = ns["RAD"], ns["clamp"], ns["px"]
 FONT = ns["FONT"]
 
 # ---- layout (must match src/layout.h) ----
-CX0, CX1, CY0, CY1 = 124, 302, 46, 313
+CX0, CX1, CY0, CY1 = 124, 336, 46, 311
 DL = 74
 
 sprites = []  # (name, PIL RGBA image)
@@ -57,18 +57,8 @@ d.line([(CX0 - 4, CY1 + 3), (CX1 + 3, CY1 + 3)], fill=(30, 40, 140))
 d.rectangle([CX0 - 6, CY0 - 3, CX0 - 1, CY0], fill=(255, 200, 60))
 d.rectangle([CX1, CY0 - 3, CX1 + 5, CY0], fill=(255, 200, 60))
 d.line([(CX0 + 3, CY0 + 10), (CX0 + 3, CY0 + 40)], fill=(150, 170, 255))
-# right column: NEXT and the marble ladder
-text(309, 49, "NEXT", (255, 200, 60))
-panel(310, 96, 362, 296)
-y = 100
-for t in range(11):
-    r = 3 + int(t * 0.75)
-    y += r
-    marble(336, y, t, r=r)
-    y += r
-    if t < 10:
-        d.polygon([(333, y + 1), (339, y + 1), (336, y + 4)], fill=(140, 150, 255))
-        y += 5
+# NEXT sits above the jar's right end, beside the title (no box)
+text(250, 16, "NEXT", (255, 200, 60))
 add("bg", img)
 
 # ---- the title: built by the mockup's title(), sheared and tilted as approved ----
