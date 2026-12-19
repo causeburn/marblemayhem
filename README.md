@@ -9,7 +9,6 @@ Drop marbles into the jar. Two of the same kind merge into the next size up, all
   <img src="docs/screenshots/game.png" alt="Playing: the jar of marbles, with score, best, chain and shakes on the left and the marble ladder on the right" width="49%">
 </p>
 <p align="center">
-  <img src="docs/screenshots/sunset.png" alt="Two Sunsets meeting: a flash of light and a rainbow ring" width="32%">
   <img src="docs/screenshots/game-over.png" alt="Game over with the top 5 scores" width="32%">
   <img src="docs/screenshots/paused.png" alt="The game paused" width="32%">
 </p>
