@@ -15,9 +15,11 @@ Drop marbles into the jar. Two of the same kind merge into the next size up, all
 
 ## Install
 
-1. Download **[marbles.zip](https://github.com/causeburn/marblemayhem/releases/latest/download/marbles.zip)** from the latest release and unzip it.
-2. Inside is a folder named `.marbles`. The dot makes it hidden: on a Mac press **Cmd+Shift+.** in Finder, and on Windows turn on **View → Hidden items**.
-3. Plug the Q2 into your computer and copy the `.marbles` folder to the root of the microSD card. To update, copy it over the old one. Your scores are kept.
+1. Download **[marblemayhem.zip](https://github.com/causeburn/marblemayhem/releases/latest/download/marblemayhem.zip)** from the latest release and unzip it.
+2. Inside is a folder named `.marblemayhem`. The dot makes it hidden: on a Mac press **Cmd+Shift+.** in Finder, and on Windows turn on **View → Hidden items**.
+3. Plug the Q2 into your computer and copy the `.marblemayhem` folder to the root of the microSD card. To update, copy it over the old one. Your scores are kept.
+
+   Had v0.9 or earlier? Those used a folder named `.marbles`. To keep your scores, copy `.marbles/userdata` into `.marblemayhem/`, then delete `.marbles`.
 4. Eject, unplug, and open **Library → Games → Marble Mayhem**.
 
 ## Controls
@@ -38,7 +40,7 @@ Drop marbles into the jar. Two of the same kind merge into the next size up, all
 - **Shakes:** you earn your first Shake at 4,000 points, then at 10,000, 18,000 and so on. You can store up to 3.
 - **Aim:** a ghost marble shows where your drop will land, and the aim line turns green when it's lined up with a matching marble.
 - **Danger:** the red line glows and the jar trembles when the pile gets close. A marble resting above the line for half a second ends the game.
-- **Scores:** your top 5 are kept on the card in `.marbles/userdata/scores`.
+- **Scores:** your top 5 are kept on the card in `.marblemayhem/userdata/scores`.
 
 The sky has its own life too: random twinkles and shooting stars, never more than two every 30 seconds.
 
@@ -56,7 +58,7 @@ Only the five smallest are ever dropped.
 You need python3 with [Pillow](https://pypi.org/project/pillow/), `clang` and `ld.lld`. No MIPS sysroot is needed, because the game makes its own system calls.
 
 ```sh
-./build.sh            # writes dist/marbles.zip
+./build.sh            # writes dist/marblemayhem.zip
 tools/preview.sh      # plays a scripted game on your computer and saves PNG frames to build/preview/
 ```
 
@@ -64,7 +66,7 @@ tools/preview.sh      # plays a scripted game on your computer and saves PNG fra
 
 ### How it fits together
 
-- `src/marbles.c` is the whole game in one file: physics, merging, scoring, drawing, and the device layer. On the Q2 it draws straight to `/dev/fb0` (a 375×320 landscape view, stored turned clockwise on the 320×375 panel) and reads input from Q2 Pod as text datagrams on `/tmp/q2-marbles.input.sock`. Built with `-DHOST`, it plays a scripted game and writes frames instead.
+- `src/marbles.c` is the whole game in one file: physics, merging, scoring, drawing, and the device layer. On the Q2 it draws straight to `/dev/fb0` (a 375×320 landscape view, stored turned clockwise on the 320×375 panel) and reads input from Q2 Pod as text datagrams on `/tmp/q2-marblemayhem.input.sock`. Built with `-DHOST`, it plays a scripted game and writes frames instead.
 - `tools/gen_assets.py` bakes all the art (background, logo, title screen, marbles, font) into `build/assets.bin`, which is embedded in the binary. The drawing code is in `tools/mockup_art.py`.
 - `q2app` is the Q2 Pod manifest. `gameview=1` lets the game receive Play/Pause for the Shake.
 

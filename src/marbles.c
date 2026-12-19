@@ -12,7 +12,7 @@
  *
  * One file, no libc on the device: raw MIPS o32 syscalls, a software renderer on /dev/fb0
  * (the 375 x 320 landscape view, stored turned clockwise on the 320 x 375 panel) and input as
- * text datagrams on /tmp/q2-marbles.input.sock, the way Q2 Pod's own card games do it.
+ * text datagrams on /tmp/q2-marblemayhem.input.sock, the way Q2 Pod's own card games do it.
  * Built with -DHOST it instead plays a scripted game and writes PPM frames (tools/preview.sh). */
 
 #include "assets.h"
@@ -24,7 +24,7 @@
 
 #define W 375
 #define H 320
-#define APP_ID "marbles"
+#define APP_ID "marblemayhem"
 #define INPUT_SOCK "/tmp/q2-" APP_ID ".input.sock"
 #define KEY_RETURN 170
 #define KEY_PLAY 171
