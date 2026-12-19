@@ -32,10 +32,12 @@
 
 /* layout, as in the approved mockup and tools/gen_assets.py */
 #define CX0 124
-#define CX1 302
+#define CX1 336
 #define CY0 46
-#define CY1 313
+#define CY1 311
 #define DL 74
+#define NEXT_MX 334
+#define NEXT_MY 24
 #define TITLE_X 12
 #define TITLE_Y 3
 
@@ -647,7 +649,7 @@ static void render(game *g) {
     if (g->chain > 1) { int n = 0; while (s[n]) ++n; s[n] = '!', s[n + 1] = 0; }
     text(14, 197, s, g->chain > 1 ? 0xffff78 : 0x8c78a0);
     for (int i = 0; i < 3; ++i) blit(i < g->shakes ? SPR_BOLT_ON : SPR_BOLT_OFF, 64 + (i - 1) * 32 - 8, 248);
-    draw_marble(g->next, 340, 80);
+    draw_marble(g->next, NEXT_MX, NEXT_MY);
 
     if (g->flash > 0) { /* Sunset's flash of light */
         int a = (int)(256 * g->flash / 0.6f);
