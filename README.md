@@ -1,0 +1,74 @@
+# Marble Mayhem
+
+A retro pixel-art marble-merging game for the **Shanling Q2** running [Q2 Pod](https://github.com/DiamondBond/q2-pod).
+
+Drop marbles into the jar. Two of the same kind merge into the next size up, all the way to the Sunset. Chain merges together for bigger scores, shake the jar when things get stuck, and don't let the jar overflow past the red line.
+
+<p align="center">
+  <img src="docs/screenshots/title.png" alt="Title screen: the Marble Mayhem logo over a starburst, with pixel marbles of every size around it" width="49%">
+  <img src="docs/screenshots/game.png" alt="Playing: the jar of marbles, with score, best, chain and shakes on the left and the marble ladder on the right" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/sunset.png" alt="Two Sunsets meeting: a flash of light and a rainbow ring" width="32%">
+  <img src="docs/screenshots/game-over.png" alt="Game over with the top 5 scores" width="32%">
+  <img src="docs/screenshots/paused.png" alt="The game paused" width="32%">
+</p>
+
+## Install
+
+1. Download **[marbles.zip](https://github.com/causeburn/marblemayhem/releases/latest/download/marbles.zip)** from the latest release and unzip it.
+2. Inside is a folder named `.marbles`. The dot makes it hidden: on a Mac press **Cmd+Shift+.** in Finder, and on Windows turn on **View → Hidden items**.
+3. Plug the Q2 into your computer and copy the `.marbles` folder to the root of the microSD card. To update, copy it over the old one. Your scores are kept.
+4. Eject, unplug, and open **Library → Games → Marble Mayhem**.
+
+## Controls
+
+| Control | Action |
+| --- | --- |
+| Wheel | Move the dropper left and right |
+| Centre | Drop the marble, start a game, or resume |
+| Play/Pause | Shake the jar, when you have a Shake |
+| Tap Return | Pause (on the game over screen: back to the title) |
+| Hold Return | Quit |
+
+## How to play
+
+- **Merge:** two marbles of the same kind that touch become the next size up. The ladder on the right shows the order, from Jellyfish to Sunset.
+- **Chains:** merges within half a second of each other build a multiplier, x2, x3 and up to x9.
+- **Sunsets:** when two Sunsets touch, they vanish in a flash of light and a rainbow, for 1,000 points times the chain.
+- **Shakes:** you earn your first Shake at 4,000 points, then at 10,000, 18,000 and so on. You can store up to 3.
+- **Aim:** a ghost marble shows where your drop will land, and the aim line turns green when it's lined up with a matching marble.
+- **Danger:** the red line glows and the jar trembles when the pile gets close. A marble resting above the line for half a second ends the game.
+- **Scores:** your top 5 are kept on the card in `.marbles/userdata/scores`.
+
+The sky has its own life too: random twinkles and shooting stars, never more than two every 30 seconds.
+
+## The marbles
+
+| Size | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Marble | Jellyfish | Lemon | Fire Fighter | Blue Tang | Troll | Koi | Mermaid | Neptune | Earth | Galaxy | Sunset |
+| Points for making it | | 30 | 60 | 100 | 150 | 210 | 280 | 360 | 450 | 550 | 660 |
+
+Only the five smallest are ever dropped.
+
+## Building
+
+You need python3 with [Pillow](https://pypi.org/project/pillow/), `clang` and `ld.lld`. No MIPS sysroot is needed, because the game makes its own system calls.
+
+```sh
+./build.sh            # writes dist/marbles.zip
+tools/preview.sh      # plays a scripted game on your computer and saves PNG frames to build/preview/
+```
+
+`tools/preview.sh` also writes `*_q2.png` copies of each frame, masked to the Q2 screen's rounded corners.
+
+### How it fits together
+
+- `src/marbles.c` is the whole game in one file: physics, merging, scoring, drawing, and the device layer. On the Q2 it draws straight to `/dev/fb0` (a 375×320 landscape view, stored turned clockwise on the 320×375 panel) and reads input from Q2 Pod as text datagrams on `/tmp/q2-marbles.input.sock`. Built with `-DHOST`, it plays a scripted game and writes frames instead.
+- `tools/gen_assets.py` bakes all the art (background, logo, title screen, marbles, font) into `build/assets.bin`, which is embedded in the binary. The drawing code is in `tools/mockup_art.py`.
+- `q2app` is the Q2 Pod manifest. `gameview=1` lets the game receive Play/Pause for the Shake.
+
+## Credits
+
+The device layer is adapted from DiamondBond's [Buddy](https://github.com/DiamondBond/q2-fidget) card game (MIT). The fonts are Bungee and Press Start 2P (SIL OFL). See [THIRD_PARTY.md](THIRD_PARTY.md). The gameplay is inspired by Suika-style merge games such as Cosmic Collapse.
