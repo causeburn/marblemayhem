@@ -6,7 +6,7 @@ Drop marbles into the jar. Two of the same kind merge into the next size up, all
 
 <p align="center">
   <img src="docs/screenshots/title.png" alt="Title screen: the Marble Mayhem logo over a starburst, with pixel marbles of every size around it" width="49%">
-  <img src="docs/screenshots/game.png" alt="Playing: the jar of marbles, with score, best, chain and shakes on the left and the marble ladder on the right" width="49%">
+  <img src="docs/screenshots/game.png" alt="Playing: the jar of marbles, with score, best, chain and shakes on the left and the next marble at the top right" width="49%">
 </p>
 <p align="center">
   <img src="docs/screenshots/game-over.png" alt="Game over with the top 5 scores" width="32%">
@@ -32,7 +32,7 @@ Drop marbles into the jar. Two of the same kind merge into the next size up, all
 
 ## How to play
 
-- **Merge:** two marbles of the same kind that touch become the next size up. The ladder on the right shows the order, from Jellyfish to Sunset.
+- **Merge:** two marbles of the same kind that touch become the next size up. The sizes go from Jellyfish up to Sunset (see the table below).
 - **Chains:** merges within half a second of each other build a multiplier, x2, x3 and up to x9.
 - **Sunsets:** when two Sunsets touch, they vanish in a flash of light and a rainbow, for 1,000 points times the chain.
 - **Shakes:** you earn your first Shake at 4,000 points, then at 10,000, 18,000 and so on. You can store up to 3.

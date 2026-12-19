@@ -689,7 +689,7 @@ static void render(game *g) {
             else line[2] = '-', line[3] = 0;
             int lit = i == g->rank;
             if (lit && ((int)(g->over_t * 3) & 1)) continue;
-            text(CX0 + 26, 184 + i * 18, line, lit ? 0x78dcff : 0xdcdcf0);
+            text((CX0 + CX1) / 2 - 64, 184 + i * 18, line, lit ? 0x78dcff : 0xdcdcf0);
         }
         centred(276, "CENTRE", 0xffc83c);
         centred(294, "TO PLAY", 0xffc83c);
