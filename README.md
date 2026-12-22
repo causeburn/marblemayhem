@@ -27,6 +27,7 @@ Drop marbles into the jar. Two of the same kind merge into the next size up, all
 | Control | Action |
 | --- | --- |
 | Wheel | Move the dropper left and right |
+| Wheel on the start screen | Choose SOUND ON, MUSIC OFF or SOUND OFF |
 | Centre | Drop the marble, start a game, or resume |
 | Play/Pause | Shake the jar, when you have a Shake |
 | Tap Return | Pause (on the game over screen: back to the title) |
@@ -46,7 +47,7 @@ The sky has its own life too: random twinkles and shooting stars, never more tha
 
 ### Sound
 
-A chill chiptune loop plays quietly in the background, every marble you drop makes a click, and chains of x2 and up play a little rising jingle that climbs higher with each step. The music fades out while the game is paused. Marble Mayhem takes over the Q2's sound while it runs, so any song you were playing stops when the game starts (Q2 Pod's `audio=1`). The Q2's volume and its Mono Audio and Swap L/R settings apply as usual, through headphones, Bluetooth or a USB DAC.
+A chill chiptune loop plays quietly in the background, every marble you drop makes a soft tick, and chains of x2 and up play a little rising jingle that climbs higher with each step. The music fades out while the game is paused. On the start screen, turn the wheel to pick **SOUND ON** (music and effects), **MUSIC OFF** (effects only) or **SOUND OFF**. Your choice is saved in `.marblemayhem/userdata/settings`. Marble Mayhem takes over the Q2's sound while it runs, so any song you were playing stops when the game starts (Q2 Pod's `audio=1`). The Q2's volume and its Mono Audio and Swap L/R settings apply as usual, through headphones, Bluetooth or a USB DAC.
 
 ## The marbles
 

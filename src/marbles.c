@@ -5,7 +5,7 @@
  * vanish in a flash and a rainbow burst. A marble left above the red line ends the game.
  *
  * Controls (Q2 Pod card-game input):
- *   wheel        move the dropper left and right
+ *   wheel        move the dropper left and right (start screen: the sound setting)
  *   Centre       drop the marble (and start again after a game over)
  *   Play/Pause   Shake the jar, when a Shake is earned (gameview=1 or audio=1 in q2app)
  *   hold Return  quit
@@ -70,7 +70,10 @@ static volatile unsigned sfx_head;     /* written by the game */
 static volatile int music_want = 1;    /* the game: 0 while paused */
 static volatile int out_gain = 256;    /* /256: a Bluetooth or USB output's volume, which the game applies itself */
 static volatile int mono_on, swap_on;  /* the Q2's Mono Audio and Swap L/R */
+static volatile int sound_mode;         /* the start screen's setting: 0 sound on, 1 music off, 2 sound off */
+static int sound_dirty;                /* changed since saved */
 static void sfx(int id) {
+    if (sound_mode == 2) return;
     sfx_q[sfx_head & 15] = id;
     __sync_synchronize();
     sfx_head = sfx_head + 1;
@@ -90,7 +93,7 @@ static void mix(short *out, int frames) {
     }
     const short *m = sounds_blob + SND_MUSIC_OFF;
     const unsigned N = SND_MUSIC_LEN;
-    int target = music_want ? 8192 : 0, gain = out_gain, mono = mono_on, swap = swap_on;
+    int target = music_want && sound_mode == 0 ? 8192 : 0, gain = out_gain, mono = mono_on, swap = swap_on;
     for (int f = 0; f < frames; ++f) {
         if (music_ramp != target) music_ramp += music_ramp < target ? 1 : -1;
         unsigned k = music_pos >> 1, k2 = k + 1 < N ? k + 1 : 0;
@@ -556,8 +559,15 @@ static void key(game *g, int down, int code) {
         else drop(g);
     } else if (code == KEY_PLAY && g->mode == 1 && !g->paused) shake(g);
 }
+static int wheel_acc; /* the start screen's wheel travel toward the next setting */
 static void wheel(game *g, int n) { /* 200 a turn, rising anticlockwise: clockwise goes right */
-    if (g->over || g->mode == 0 || g->paused) return;
+    if (g->mode == 0) { /* the sound setting: a fifth of a turn a step, clockwise to the right */
+        wheel_acc -= n;
+        for (; wheel_acc >= 40; wheel_acc -= 40) sound_mode = (sound_mode + 1) % 3, sound_dirty = 1;
+        for (; wheel_acc <= -40; wheel_acc += 40) sound_mode = (sound_mode + 2) % 3, sound_dirty = 1;
+        return;
+    }
+    if (g->over || g->paused) return;
     float r = RAD[g->held];
     g->ax = clampf(g->ax - n * 0.9f, CX0 + r, CX1 - r);
 }
@@ -632,11 +642,22 @@ static void render_title(game *g) {
     const unsigned *ts = assets_blob + spr_info[SPR_TITLE_SCREEN].off;
     for (int i = 0; i < W * H; ++i) canvas[i] = ts[i] & 0xffffff;
     draw_stars(g);
-    if (((int)(g->t * 2.5f) & 1) == 0) text(W / 2 - text_w("PRESS CENTRE") / 2, 252, "PRESS CENTRE", 0xffe650);
+    /* the sound setting: the wheel turns it, Centre starts */
+    static const char *const SOUND_NAME[] = { "SOUND ON", "MUSIC OFF", "SOUND OFF" };
+    static const unsigned SOUND_COL[] = { 0x8cff8c, 0xffc83c, 0xff7878 };
+    const char *sn = SOUND_NAME[sound_mode];
+    int sw = text_w(sn), sx = W / 2 - sw / 2, sy = 230;
+    shade(sx - 30, sy - 5, sx + sw + 29, sy + 20, 0x0a0a28, 190);
+    for (int i = 0; i < 7; ++i) { /* the wheel's arrows, either side */
+        fill(sx - 22 + i, sy + 7 - i, sx - 22 + i, sy + 8 + i, 0xffe650);
+        fill(sx + sw + 21 - i, sy + 7 - i, sx + sw + 21 - i, sy + 8 + i, 0xffe650);
+    }
+    text(sx, sy, sn, SOUND_COL[sound_mode]);
+    if (((int)(g->t * 2.5f) & 1) == 0) text(W / 2 - text_w("PRESS CENTRE") / 2, 258, "PRESS CENTRE", 0xffe650);
     if (g->top[0] > 0) {
         char s[20] = "BEST ";
         itoa_(g->top[0], s + 5);
-        text(W / 2 - text_w(s) / 2, 280, s, 0x78dcff);
+        text(W / 2 - text_w(s) / 2, 284, s, 0x78dcff);
     }
 }
 
@@ -1028,7 +1049,7 @@ static long long now_ms(void) {
 
 /* the top 5, in <app dir>/userdata/scores, one a line (v1 kept one number in userdata/best);
  * userdata is kept out of every release */
-static char dir_path[220], scores_path[240], scores_new[240], best_path[240];
+static char dir_path[220], scores_path[240], scores_new[240], best_path[240], settings_path[240], settings_new[240];
 static void cat(char *d, const char *a, const char *b) {
     int n = 0;
     for (; *a && n < 200; ++a) d[n++] = *a;
@@ -1049,6 +1070,32 @@ static void load_scores(int *top) {
         top[i] = parse_int(&p);
         while (*p == '\n' || *p == '\r') ++p;
     }
+}
+/* the sound setting, in <app dir>/userdata/settings as "sound N" (0 on, 1 music off, 2 off) */
+static void load_settings(void) {
+    char c[64];
+    int fd = (int)sc(SYS_open, (long)settings_path, O_CLOEXEC, 0, 0, 0, 0);
+    if (fd < 0) return;
+    long n = sc(SYS_read, fd, (long)c, sizeof c - 1, 0, 0, 0);
+    sc(SYS_close, fd, 0, 0, 0, 0, 0);
+    if (n < 7) return;
+    c[n] = 0;
+    const char *k = "sound ", *p = c;
+    while (*k && *p == *k) ++p, ++k;
+    if (*k) return;
+    int v = parse_int(&p);
+    if (v >= 0 && v <= 2) sound_mode = v;
+}
+static void save_settings(void) {
+    char c[] = "sound 0\n";
+    c[6] = (char)('0' + sound_mode);
+    sc(SYS_mkdir, (long)dir_path, 0755, 0, 0, 0, 0);
+    int fd = (int)sc(SYS_open, (long)settings_new, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644, 0, 0, 0);
+    if (fd < 0) return;
+    long w = sc(SYS_write, fd, (long)c, 8, 0, 0, 0);
+    sc(SYS_close, fd, 0, 0, 0, 0, 0);
+    if (w == 8) sc(SYS_rename, (long)settings_new, (long)settings_path, 0, 0, 0, 0);
+    sound_dirty = 0;
 }
 static void save_scores(const int *top) {
     char c[96];
@@ -1145,12 +1192,15 @@ int main(int argc, char **argv) {
     }
     cat(dir_path, app, "/userdata");
     cat(best_path, app, "/userdata/best");
+    cat(settings_path, app, "/userdata/settings");
+    cat(settings_new, app, "/userdata/settings.new");
     cat(scores_path, app, "/userdata/scores");
     cat(scores_new, app, "/userdata/scores.new");
 
     rng ^= (unsigned)now_ms() * 2654435761u;
     if (!rng) rng = 1;
     load_scores(G.top);
+    load_settings();
     new_game(&G, 0);
     long long last = now_ms(), acc = 0, next = last;
     while (!G.quit) {
@@ -1167,6 +1217,7 @@ int main(int argc, char **argv) {
         if (acc > 100) acc = 100; /* after a stall, no catching up in one go */
         for (; acc >= 8; acc -= 8) step(&G, 0.008f);
         if (G.best_dirty) save_scores(G.top), G.best_dirty = 0;
+        if (sound_dirty && G.mode == 1) save_settings(); /* the start screen's choice, once a game starts */
         music_want = !G.paused;
         render(&G);
         /* turned clockwise onto the portrait panel: view (x, y) is panel (H-1-y, x) */
@@ -1183,6 +1234,7 @@ int main(int argc, char **argv) {
     }
     audio_stop();
     if (G.best_dirty) save_scores(G.top);
+    if (sound_dirty) save_settings();
     if (var[5] != y0) var[5] = y0, sc(SYS_ioctl, fb, FBIOPAN_DISPLAY, (long)var, 0, 0, 0);
     sc(SYS_unlink, (long)INPUT_SOCK, 0, 0, 0, 0, 0);
     return 0;
