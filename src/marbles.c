@@ -7,12 +7,14 @@
  * Controls (Q2 Pod card-game input):
  *   wheel        move the dropper left and right
  *   Centre       drop the marble (and start again after a game over)
- *   Play/Pause   Shake the jar, when a Shake is earned (needs gameview=1 in q2app)
+ *   Play/Pause   Shake the jar, when a Shake is earned (gameview=1 or audio=1 in q2app)
  *   hold Return  quit
  *
- * One file, no libc on the device: raw MIPS o32 syscalls, a software renderer on /dev/fb0
+ * One file: raw MIPS o32 syscalls for the screen and input, a software renderer on /dev/fb0
  * (the 375 x 320 landscape view, stored turned clockwise on the 320 x 375 panel) and input as
  * text datagrams on /tmp/q2-marblemayhem.input.sock, the way Q2 Pod's own card games do it.
+ * The sound (audio=1: background music, a drop sound, combo jingles) goes out through the Q2's
+ * own alsa-lib, so the device binary links its glibc too (tools/q2libs.sh).
  * Built with -DHOST it instead plays a scripted game and writes PPM frames (tools/preview.sh). */
 
 #include "assets.h"
@@ -52,6 +54,62 @@ static const int PTS[TIERS] = { 0, 30, 60, 100, 150, 210, 280, 360, 450, 550, 66
 #define STR(x) STR2(x)
 extern const unsigned assets_blob[];
 __asm__(".section .rodata\n.balign 4\n.globl assets_blob\nassets_blob:\n.incbin \"" STR(ASSETS_BIN) "\"\n.previous\n");
+
+/* ---- the sound, baked by tools/gen_sounds.py: the music loop (stereo, 22050 Hz) and the
+ * effects (mono, 44100 Hz), levels baked in. The game queues effects with sfx(); the mixer, on the
+ * audio thread, adds the voices up at 44100 Hz stereo. One writer and one reader per variable,
+ * so no locks. ---- */
+#include "sounds.h"
+extern const short sounds_blob[];
+__asm__(".section .rodata\n.balign 4\n.globl sounds_blob\nsounds_blob:\n.incbin \"" STR(SOUNDS_BIN) "\"\n.previous\n");
+enum { SFX_DROP, SFX_COMBO }; /* SFX_COMBO + 0..3: CHAIN x2, x3, x4, x5 and up */
+static const unsigned SFX_OFF[] = { SND_DROP_OFF, SND_COMBO0_OFF, SND_COMBO1_OFF, SND_COMBO2_OFF, SND_COMBO3_OFF };
+static const unsigned SFX_LEN[] = { SND_DROP_LEN, SND_COMBO0_LEN, SND_COMBO1_LEN, SND_COMBO2_LEN, SND_COMBO3_LEN };
+static volatile int sfx_q[16];
+static volatile unsigned sfx_head;     /* written by the game */
+static volatile int music_want = 1;    /* the game: 0 while paused */
+static volatile int out_gain = 256;    /* /256: a Bluetooth or USB output's volume, which the game applies itself */
+static volatile int mono_on, swap_on;  /* the Q2's Mono Audio and Swap L/R */
+static void sfx(int id) {
+    sfx_q[sfx_head & 15] = id;
+    __sync_synchronize();
+    sfx_head = sfx_head + 1;
+}
+#define VOICES 6
+static struct { const short *p; int n, i; } voice[VOICES];
+static unsigned sfx_tail, music_pos; /* music_pos counts 44100 Hz frames, twice the loop's */
+static int music_ramp;               /* 0..8192, the music's level x 32: a pause eases it out in 0.19 s, no click */
+static void mix(short *out, int frames) {
+    while (sfx_tail != sfx_head) {
+        __sync_synchronize();
+        int id = sfx_q[sfx_tail & 15], v = 0;
+        ++sfx_tail;
+        for (int k = 1; k < VOICES; ++k) /* a free voice, else the one nearest its end */
+            if (voice[v].i < voice[v].n && (voice[k].i >= voice[k].n || voice[k].n - voice[k].i < voice[v].n - voice[v].i)) v = k;
+        voice[v].p = sounds_blob + SFX_OFF[id], voice[v].n = (int)SFX_LEN[id], voice[v].i = 0;
+    }
+    const short *m = sounds_blob + SND_MUSIC_OFF;
+    const unsigned N = SND_MUSIC_LEN;
+    int target = music_want ? 8192 : 0, gain = out_gain, mono = mono_on, swap = swap_on;
+    for (int f = 0; f < frames; ++f) {
+        if (music_ramp != target) music_ramp += music_ramp < target ? 1 : -1;
+        unsigned k = music_pos >> 1, k2 = k + 1 < N ? k + 1 : 0;
+        int l = m[2 * k], r = m[2 * k + 1];
+        if (music_pos & 1) l = (l + m[2 * k2]) >> 1, r = (r + m[2 * k2 + 1]) >> 1; /* halfway: the mean */
+        if (++music_pos >= 2 * N) music_pos = 0;
+        l = l * (music_ramp >> 5) >> 8, r = r * (music_ramp >> 5) >> 8;
+        for (int v = 0; v < VOICES; ++v)
+            if (voice[v].i < voice[v].n) {
+                int x = voice[v].p[voice[v].i++];
+                l += x, r += x;
+            }
+        if (mono) l = r = (l + r) >> 1;
+        if (swap) { int t = l; l = r, r = t; }
+        l = l * gain >> 8, r = r * gain >> 8;
+        out[2 * f] = (short)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
+        out[2 * f + 1] = (short)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
+    }
+}
 
 /* ---- small maths, no libm ---- */
 #define PI 3.14159265f
@@ -276,6 +334,7 @@ static void drop(game *g) {
     b->y = held_y(g->held);
     b->vx = 0, b->vy = 40;
     b->t = g->held, b->alive = 1, b->age = 0, b->above = 0;
+    sfx(SFX_DROP);
     g->held = g->next;
     g->next = pick_drop();
     g->cooldown = 0.45f;
@@ -354,6 +413,7 @@ static void merge_pass(game *g) {
             if (dx * dx + dy * dy > rr * rr) continue;
             float mx = (a->x + b->x) / 2, my = (a->y + b->y) / 2;
             g->chain = g->since_merge < 0.5f ? (g->chain < 9 ? g->chain + 1 : 9) : 1;
+            if (g->chain > 1) sfx(SFX_COMBO + (g->chain < 5 ? g->chain - 2 : 3)); /* CHAIN x2 and up */
             g->since_merge = 0;
             if (a->t == TIERS - 1) { /* two Sunsets: a flash of light, a rainbow, and they're gone */
                 a->alive = b->alive = 0;
@@ -515,6 +575,12 @@ static void input(game *g, const char *m) {
     } else if (m[0] == 'k' && m[1] == ' ' && (m[2] == 'd' || m[2] == 'u')) {
         const char *s = m + 3;
         key(g, m[2] == 'd', parse_int(&s));
+    } else if (m[0] == 'v' && m[1] == ' ') { /* the Q2's volume: "v LEVEL", then "NN" (a gain we apply) or "hNN" (shown only) on Bluetooth or USB */
+        const char *s = m + 2;
+        parse_int(&s);
+        while (*s == ' ') ++s;
+        if (*s >= '0' && *s <= '9') out_gain = parse_int(&s) * 256 / 100;
+        else out_gain = 256;
     }
 }
 
@@ -797,10 +863,23 @@ __asm__(".text\n.set noreorder\n.globl sc\nsc:\n"
         "lw $7, 16($29)\nlw $8, 20($29)\nlw $9, 24($29)\n"
         "addiu $29, $29, -32\nsw $8, 16($29)\nsw $9, 20($29)\n"
         "syscall\naddiu $29, $29, 32\n"
-        "beqz $7, 1f\nnop\nsubu $2, $0, $2\n1: jr $31\nnop\n"
-        ".globl __start\n__start:\n"
-        "lw $4, 0($29)\naddiu $5, $29, 4\nli $8, -8\nand $29, $29, $8\naddiu $29, $29, -32\n"
-        "jal main\nnop\nmove $4, $2\nli $2, 4246\nsyscall\n1: b 1b\nnop\n.set reorder\n");
+        "beqz $7, 1f\nnop\nsubu $2, $0, $2\n1: jr $31\nnop\n.set reorder\n");
+
+/* Linked against the Q2's own glibc and alsa-lib (tools/q2libs.sh), for the sound. The Q2's glibc
+ * is nan2008, which no packaged crt1.o is, so this is the program's entry: it hands main to
+ * __libc_start_main as crt1.o would. The loader leaves its rtld_fini in $2; o32 passes the first
+ * four arguments in $4-$7 and the rest at 16($sp) on. */
+int __libc_start_main(int (*)(int, char **, char **), int, char **, void (*)(void), void (*)(void), void (*)(void), void *);
+__asm__(".text\n.set noreorder\n.globl __start\n__start:\n"
+        "lui $28, %hi(_gp)\naddiu $28, $28, %lo(_gp)\n"        /* the GOT pointer */
+        "move $31, $0\n"                                           /* the outermost frame */
+        "lw $5, 0($29)\naddiu $6, $29, 4\n"                       /* argc, argv */
+        "li $8, -8\nand $29, $29, $8\naddiu $29, $29, -32\n"     /* 8-aligned, room for the args */
+        "lui $4, %hi(main)\naddiu $4, $4, %lo(main)\nmove $7, $0\n" /* main; no init */
+        "sw $0, 16($29)\nsw $2, 20($29)\nsw $29, 24($29)\n"     /* no fini, rtld_fini, the stack's end */
+        "lw $25, %call16(__libc_start_main)($28)\njalr $25\nnop\n"
+        "1: b 1b\nnop\n.set reorder\n");
+const int _IO_stdin_used = 0x20001; /* crt1.o's mark: glibc's current stdio, for alsa-lib's messages */
 
 #define SYS_read 4003
 #define SYS_write 4004
@@ -826,16 +905,119 @@ __asm__(".text\n.set noreorder\n.globl sc\nsc:\n"
 #define O_CLOEXEC 0x80000
 #define MSG_DONTWAIT 0x40
 
-void *memset(void *p, int v, __SIZE_TYPE__ n) {
-    volatile unsigned char *d = p;
-    while (n--) *d++ = (unsigned char)v;
-    return p;
+/* ---- the device's sound: alsa-lib, as Q2 Pod hands it to a game with audio=1 in its q2app
+ * (q2-pod docs/librespot.md, "card games"): argv[1] is the output, plughw:0,0 (the headphone
+ * jack), plug:bluealsa or usb (the card /proc/asound/cards names USB-Audio), and on Bluetooth or
+ * USB argv[2] is the volume, NN for a gain the game applies or hNN to show only. The player lets
+ * go of the output a moment after the firmware stops it, so the open is retried; on the jack the
+ * DAC's mute and PCM mode are cleared after it, and the mute set again at the end. ---- */
+typedef struct snd_pcm snd_pcm_t;
+int snd_pcm_open(snd_pcm_t **, const char *, int, int);
+int snd_pcm_set_params(snd_pcm_t *, int, int, unsigned, unsigned, int, unsigned);
+long snd_pcm_writei(snd_pcm_t *, const void *, unsigned long);
+int snd_pcm_recover(snd_pcm_t *, int, int);
+int snd_pcm_drop(snd_pcm_t *);
+int snd_pcm_close(snd_pcm_t *);
+int pthread_create(unsigned long *, const void *, void *(*)(void *), void *);
+int pthread_join(unsigned long, void **);
+int setenv(const char *, const char *, int);
+int usleep(unsigned);
+#define SND_PCM_STREAM_PLAYBACK 0
+#define SND_PCM_FORMAT_S16_LE 2
+#define SND_PCM_ACCESS_RW_INTERLEAVED 3
+#define EBUSY 16
+#define DAC_PCM 0xc0044d1bu  /* 0: PCM mode, as the player sets it for each PCM track */
+#define DAC_MUTE 0xc0044d1fu
+#define PERIOD 256           /* frames: 5.8 ms; four of them buffered */
+static snd_pcm_t *pcm;
+static int on_jack;
+static unsigned long audio_thread_id;
+static volatile int audio_run;
+#ifdef SELFTEST
+static volatile int periods_out; /* the self-test's count */
+#endif
+
+static void dac_set(unsigned req, int v) {
+    int fd = (int)sc(SYS_open, (long)"/dev/shanling_dac", O_RDWR | O_CLOEXEC, 0, 0, 0, 0);
+    if (fd < 0) return;
+    sc(SYS_ioctl, fd, req, (long)&v, 0, 0, 0);
+    sc(SYS_close, fd, 0, 0, 0, 0, 0);
 }
-void *memcpy(void *p, const void *s, __SIZE_TYPE__ n) {
-    volatile unsigned char *d = p;
-    const unsigned char *q = s;
-    while (n--) *d++ = *q++;
-    return p;
+static int read_flag(const char *path) { /* the firmware's int files, 1 when on; native-endian ints */
+    int v = 0, fd = (int)sc(SYS_open, (long)path, O_CLOEXEC, 0, 0, 0, 0);
+    if (fd < 0) return 0;
+    long n = sc(SYS_read, fd, (long)&v, sizeof v, 0, 0, 0);
+    sc(SYS_close, fd, 0, 0, 0, 0, 0);
+    return n == sizeof v && v > 0;
+}
+static void usb_device(char *out) { /* "N [id]: USB-Audio - name" in /proc/asound/cards: plughw:N,0 */
+    char b[1024];
+    int fd = (int)sc(SYS_open, (long)"/proc/asound/cards", O_CLOEXEC, 0, 0, 0, 0), card = 1;
+    long n = fd >= 0 ? sc(SYS_read, fd, (long)b, sizeof b - 1, 0, 0, 0) : 0;
+    if (fd >= 0) sc(SYS_close, fd, 0, 0, 0, 0, 0);
+    b[n > 0 ? n : 0] = 0;
+    for (char *p = b; *p; ++p) {
+        const char *k = ": USB-Audio - ", *q = p;
+        while (*k && *q == *k) ++q, ++k;
+        if (*k) continue;
+        while (p > b && p[-1] != '\n') --p;
+        const char *t = p;
+        card = parse_int(&t);
+        break;
+    }
+    const char *pre = "plughw:";
+    int i = 0;
+    for (; *pre; ++pre) out[i++] = *pre;
+    itoa_(card, out + i);
+    while (out[i]) ++i;
+    out[i++] = ',', out[i++] = '0', out[i] = 0;
+}
+static int same(const char *a, const char *b) { while (*a && *a == *b) ++a, ++b; return *a == *b; }
+static char audio_dev[64];
+/* the audio thread: opens the output (which can take seconds, so the game draws meanwhile), then
+ * mixes and writes a period at a time until the game ends */
+static void *audio_main(void *arg) {
+    (void)arg;
+    const char *dev = audio_dev;
+    int err = -1;
+    for (int i = 0; audio_run && i < (on_jack ? 20 : 50) && (err = snd_pcm_open(&pcm, dev, SND_PCM_STREAM_PLAYBACK, 0)); ++i)
+        pcm = 0, usleep(100000);
+    if (err) { pcm = 0; return 0; }
+    for (int i = 0; audio_run && (err = snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 2,
+                                                           SND_RATE, 1, 4 * PERIOD * 1000000u / SND_RATE)) == -EBUSY &&
+                    !on_jack && i < 50; ++i)
+        usleep(100000); /* bluealsa claims its PCM here, busy until then */
+    if (err) { snd_pcm_close(pcm), pcm = 0; return 0; }
+    if (on_jack) dac_set(DAC_PCM, 0), dac_set(DAC_MUTE, 0);
+    short buf[PERIOD * 2];
+    for (unsigned n = 0; audio_run; ++n) {
+        if (n % 170 == 0) mono_on = read_flag("/tmp/q2mono"), swap_on = read_flag("/tmp/q2swap"); /* about once a second */
+        mix(buf, PERIOD);
+        long w = snd_pcm_writei(pcm, buf, PERIOD);
+        if (w < 0 && snd_pcm_recover(pcm, (int)w, 1) < 0) break;
+#ifdef SELFTEST
+        if (w > 0) ++periods_out;
+#endif
+    }
+    snd_pcm_drop(pcm);
+    snd_pcm_close(pcm);
+    pcm = 0;
+    if (on_jack) dac_set(DAC_MUTE, 1); /* quiet until the firmware powers the DAC off */
+    return 0;
+}
+static void audio_start(const char *dev, const char *vol) {
+    if (same(dev, "usb")) usb_device(audio_dev);
+    else { int i = 0; for (; dev[i] && i < 63; ++i) audio_dev[i] = dev[i]; audio_dev[i] = 0; }
+    on_jack = same(audio_dev, "plughw:0,0");
+    if (vol && *vol >= '0' && *vol <= '9') { const char *v = vol; out_gain = parse_int(&v) * 256 / 100; }
+    setenv("LIBASOUND_THREAD_SAFE", "0", 1); /* the Q2's alsa-lib 1.1.6 deadlocks without it (q2video, Groovebox) */
+    audio_run = 1;
+    if (pthread_create(&audio_thread_id, 0, audio_main, 0)) audio_run = 0;
+}
+static void audio_stop(void) {
+    if (!audio_run) return;
+    audio_run = 0;
+    pthread_join(audio_thread_id, 0);
 }
 
 static long long now_ms(void) {
@@ -884,23 +1066,43 @@ static void save_scores(const int *top) {
     if (w == n) sc(SYS_rename, (long)scores_new, (long)scores_path, 0, 0, 0, 0);
 }
 
+void (*signal(int, void (*)(int)))(int);
+static void on_term(int n) { (void)n; G.quit = 1; }
+
 #ifdef SELFTEST
-/* qemu-mipsel check of the device build's game code: plays, renders, writes the last frame */
+/* qemu-mipsel check of the device build: plays, renders and writes the last frame. With no
+ * argument it also writes the game's mix, 90 s of it, to selftest_mix.raw (44100 Hz stereo s16);
+ * given an ALSA device (tools/selftest.sh passes "null") it plays through alsa-lib instead and
+ * checks that periods went out. */
 int main(int argc, char **argv) {
-    (void)argc, (void)argv;
     G.top[0] = 100;
+    int mixfd = -1;
+    if (argc > 1) audio_start(argv[1], argc > 2 ? argv[2] : 0);
+    else mixfd = (int)sc(SYS_open, (long)"selftest_mix.raw", O_WRONLY | O_CREAT | O_TRUNC, 0644, 0, 0, 0);
     new_game(&G, 1);
+    static short buf[368 * 2];
     for (int i = 0; i < 120 * 90; ++i) {
         if (i % 110 == 0) input(&G, "k d 218"), input(&G, "k u 218");
         if (i % 37 == 0) input(&G, (i / 37) % 3 ? "w -9" : "w 15");
         if (i == 120 * 60) input(&G, "k d 171");
+        if (i == 120 * 30) input(&G, "k d 170"), input(&G, "k u 170"); /* pause for 2 s: the music eases out */
+        if (i == 120 * 32) input(&G, "k d 218"), input(&G, "k u 218");
         step(&G, 1 / 120.0f);
+        music_want = !G.paused;
         if (G.over) input(&G, "k d 218");
         if (i % 10 == 0) render(&G);
+        if (mixfd >= 0) { /* 44100 / 120 = 367.5 frames a step */
+            int n = 367 + (i & 1);
+            mix(buf, n);
+            sc(SYS_write, mixfd, (long)buf, n * 4, 0, 0, 0);
+        } else if (i % 120 == 0) usleep(20000); /* give the audio thread time */
     }
+    if (mixfd >= 0) sc(SYS_close, mixfd, 0, 0, 0, 0, 0);
     int fd = (int)sc(SYS_open, (long)"selftest.raw", O_WRONLY | O_CREAT | O_TRUNC, 0644, 0, 0, 0);
     sc(SYS_write, fd, (long)canvas, sizeof canvas, 0, 0, 0);
     sc(SYS_close, fd, 0, 0, 0, 0, 0);
+    audio_stop();
+    if (argc > 1 && periods_out < 10) return 3;
     return G.score > 0 ? 0 : 2;
 }
 #else
@@ -922,6 +1124,8 @@ int main(int argc, char **argv) {
     int sock = (int)sc(SYS_socket, 1, 1, 0, 0, 0, 0); /* SOCK_DGRAM, MIPS numbering */
     sc(SYS_unlink, (long)INPUT_SOCK, 0, 0, 0, 0, 0);
     if (sock >= 0) sc(SYS_bind, sock, (long)&addr, sizeof addr, 0, 0, 0);
+    signal(15, on_term); /* SIGTERM: the firmware's quit; end the frame, close the sound */
+    if (argc > 1) audio_start(argv[1], argc > 2 ? argv[2] : 0); /* no arguments: firmware without audio=1, music plays on */
 
     /* Q2_APP_DIR from the environment, else the binary's own folder */
     const char *app = 0;
@@ -963,6 +1167,7 @@ int main(int argc, char **argv) {
         if (acc > 100) acc = 100; /* after a stall, no catching up in one go */
         for (; acc >= 8; acc -= 8) step(&G, 0.008f);
         if (G.best_dirty) save_scores(G.top), G.best_dirty = 0;
+        music_want = !G.paused;
         render(&G);
         /* turned clockwise onto the portrait panel: view (x, y) is panel (H-1-y, x) */
         unsigned *page = mem + back * line;
@@ -976,6 +1181,7 @@ int main(int argc, char **argv) {
         back = back ? 0 : W;
         next = t + 16;
     }
+    audio_stop();
     if (G.best_dirty) save_scores(G.top);
     if (var[5] != y0) var[5] = y0, sc(SYS_ioctl, fb, FBIOPAN_DISPLAY, (long)var, 0, 0, 0);
     sc(SYS_unlink, (long)INPUT_SOCK, 0, 0, 0, 0, 0);

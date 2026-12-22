@@ -44,6 +44,10 @@ Drop marbles into the jar. Two of the same kind merge into the next size up, all
 
 The sky has its own life too: random twinkles and shooting stars, never more than two every 30 seconds.
 
+### Sound
+
+A chill chiptune loop plays quietly in the background, every marble you drop makes a click, and chains of x2 and up play a little rising jingle that climbs higher with each step. The music fades out while the game is paused. Marble Mayhem takes over the Q2's sound while it runs, so any song you were playing stops when the game starts (Q2 Pod's `audio=1`). The Q2's volume and its Mono Audio and Swap L/R settings apply as usual, through headphones, Bluetooth or a USB DAC.
+
 ## The marbles
 
 | Size | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
@@ -55,21 +59,23 @@ Only the five smallest are ever dropped.
 
 ## Building
 
-You need python3 with [Pillow](https://pypi.org/project/pillow/), `clang` and `ld.lld`. No MIPS sysroot is needed, because the game makes its own system calls.
+You need python3 with [Pillow](https://pypi.org/project/pillow/) and [NumPy](https://numpy.org/), `clang` and `ld.lld`. The game links against the Q2's own glibc and alsa-lib for its sound, so the first build runs `tools/q2libs.sh`, which takes them from a pinned [Q2 Pod](https://github.com/DiamondBond/q2-pod) release (needs `curl`, `tar` and `unsquashfs` from squashfs-tools) and keeps them in `~/.cache/q2/libs`.
 
 ```sh
 ./build.sh            # writes dist/marblemayhem.zip
 tools/preview.sh      # plays a scripted game on your computer and saves PNG frames to build/preview/
+tools/selftest.sh     # runs the device build under qemu-mipsel with the Q2's libraries
 ```
 
-`tools/preview.sh` also writes `*_q2.png` copies of each frame, masked to the Q2 screen's rounded corners.
+`tools/preview.sh` also writes `*_q2.png` copies of each frame, masked to the Q2 screen's rounded corners. `tools/selftest.sh` writes the game's mixed sound to `build/selftest_mix.raw` (44100 Hz stereo, 16-bit) and checks that it plays through alsa-lib.
 
 ### How it fits together
 
 - `src/marbles.c` is the whole game in one file: physics, merging, scoring, drawing, and the device layer. On the Q2 it draws straight to `/dev/fb0` (a 375×320 landscape view, stored turned clockwise on the 320×375 panel) and reads input from Q2 Pod as text datagrams on `/tmp/q2-marblemayhem.input.sock`. Built with `-DHOST`, it plays a scripted game and writes frames instead.
 - `tools/gen_assets.py` bakes all the art (background, logo, title screen, marbles, font) into `build/assets.bin`, which is embedded in the binary. The drawing code is in `tools/mockup_art.py`.
-- `q2app` is the Q2 Pod manifest. `gameview=1` lets the game receive Play/Pause for the Shake.
+- `tools/gen_sounds.py` bakes the sound into `build/sounds.bin`, also embedded: the music loop rendered by `tools/music.py`, the drop sound from `sounds/marble_drop.wav`, and the combo jingles it makes itself. The game mixes them on its own audio thread.
+- `q2app` is the Q2 Pod manifest. `audio=1` hands the game the Q2's sound output and the Play/Pause key for the Shake.
 
 ## Credits
 
-The device layer is adapted from DiamondBond's [Buddy](https://github.com/DiamondBond/q2-fidget) card game (MIT). The fonts are Bungee and Press Start 2P (SIL OFL). See [THIRD_PARTY.md](THIRD_PARTY.md). The gameplay is inspired by Suika-style merge games such as Cosmic Collapse.
+The music is a chiptune built from Causeburn's own sung and beatboxed tune, and the drop sound is Causeburn's recording. The device layer is adapted from DiamondBond's [Buddy](https://github.com/DiamondBond/q2-fidget) card game (MIT). The fonts are Bungee and Press Start 2P (SIL OFL). See [THIRD_PARTY.md](THIRD_PARTY.md). The gameplay is inspired by Suika-style merge games such as Cosmic Collapse.

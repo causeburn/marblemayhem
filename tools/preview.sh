@@ -4,7 +4,8 @@ set -e
 cd "$(dirname "$0")/.."
 python3 tools/gen_assets.py build >/dev/null
 mkdir -p build/preview
-cc -O2 -DHOST -DASSETS_BIN="$(pwd)/build/assets.bin" -Ibuild -Wall -Wextra -o build/marbles-host src/marbles.c
+python3 tools/gen_sounds.py build >/dev/null
+cc -O2 -DHOST -DASSETS_BIN="$(pwd)/build/assets.bin" -DSOUNDS_BIN="$(pwd)/build/sounds.bin" -Ibuild -Wall -Wextra -o build/marbles-host src/marbles.c
 build/marbles-host build/preview "${1:-420}" "${2:-12345}"
 python3 - <<'PY'
 import glob, os
