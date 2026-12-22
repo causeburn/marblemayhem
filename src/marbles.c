@@ -36,14 +36,14 @@
 #define CY0 46
 #define CY1 311
 #define DL 74
-#define NEXT_MX 334
+#define NEXT_MX 318
 #define NEXT_MY 24
 #define TITLE_X 12
 #define TITLE_Y 3
 
 #define TIERS 11
 #define DROP_TIERS 5
-static const float RAD[TIERS] = { 5, 7, 9, 11, 13, 15, 18, 21, 24, 28, 32 };
+static const float RAD[TIERS] = { 8, 11, 14, 18, 21, 24, 29, 34, 38, 45, 51 };
 static const int PTS[TIERS] = { 0, 30, 60, 100, 150, 210, 280, 360, 450, 550, 660 };
 #define SUNSET_BONUS 1000
 
@@ -753,7 +753,7 @@ int main(int argc, char **argv) {
                 if (getenv("CLUMSY")) target = CX0 + 20 + (frand() < 0.5f ? 0 : 130);
             }
         }
-        if (G.over && G.over_t > 3) { char name[32]; snprintf(name, sizeof name, "over_%03d", frame); render(&G); save_ppm(dir, name); input(&G, "k d 218"); ++frame; }
+        if (G.over && G.over_t > 3.4f) { /* 3.4 s: the new score is in the lit half of its blink */ char name[32]; snprintf(name, sizeof name, "over_%03d", frame); render(&G); save_ppm(dir, name); input(&G, "k d 218"); ++frame; }
         if (t > 40 && t < 40 + dt) { /* a Return tap pauses; Centre carries on */
             input(&G, "k d 170"), input(&G, "k u 170");
             render(&G), save_ppm(dir, "paused");

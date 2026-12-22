@@ -31,7 +31,7 @@ for i in range(90):
 d = ImageDraw.Draw(img)
 
 # ---------------- marble tiers ----------------
-RAD = [5, 7, 9, 11, 13, 15, 18, 21, 24, 28, 32]
+RAD = [8, 11, 14, 18, 21, 24, 29, 34, 38, 45, 51]
 NAMES = ["Jellyfish", "Lemon", "Fire Fighter", "Blue Tang", "Troll", "Koi",
          "Mermaid", "Neptune", "Earth", "Galaxy", "Sunset"]
 
@@ -145,12 +145,20 @@ def title(x0, y0):
     body = ImageChops.lighter(allmask, ext)
     outline = body.filter(ImageFilter.MaxFilter(3))
     glow = outline.filter(ImageFilter.MaxFilter(3))
+    # stroke layer around the letters only (not the streaks or flanking marbles)
+    _sc, _sw = "ffd23c", 1  # thin gold
+    stroke = outline
+    for _ in range(_sw): stroke = stroke.filter(ImageFilter.MaxFilter(3))
+    stroke_col = tuple(int(_sc[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+    sm = stroke.load()
     lp = layer.load()
     om, em, gm, am = outline.load(), ext.load(), glow.load(), allmask.load()
     for y in range(LH):
         for x in range(LW):
             if gm[x, y] and not om[x, y]:
                 lp[x, y] = (50, 90, 240, 110)
+            if _sw and sm[x, y] and not om[x, y]:
+                lp[x, y] = stroke_col
             if om[x, y]: lp[x, y] = (12, 18, 70, 255)
             if em[x, y] and not am[x, y]:
                 lp[x, y] = (30, 60, 190, 255)

@@ -58,7 +58,7 @@ d.rectangle([CX0 - 6, CY0 - 3, CX0 - 1, CY0], fill=(255, 200, 60))
 d.rectangle([CX1, CY0 - 3, CX1 + 5, CY0], fill=(255, 200, 60))
 d.line([(CX0 + 3, CY0 + 10), (CX0 + 3, CY0 + 40)], fill=(150, 170, 255))
 # NEXT sits above the jar's right end, beside the title (no box)
-text(250, 16, "NEXT", (255, 200, 60))
+text(224, 16, "NEXT", (255, 200, 60))
 add("bg", img)
 
 # ---- the title: built by the mockup's title(), sheared and tilted as approved ----
@@ -141,7 +141,7 @@ ns_img, ns_px = ns["img"], ns["px"]
 for t, (mx, my) in [(0, (66, 58)), (1, (312, 62)), (2, (92, 214)), (3, (286, 214)), (5, (40, 136)),
                     (4, (338, 138)), (7, (44, 196)), (6, (332, 194)), (9, (62, 264)), (8, (316, 266)), (10, (188, 36))]:
     m = Image_.new("RGBA", (80, 80), (0, 0, 0, 0))
-    marble(40, 40, t, target=m)
+    marble(40, 40, t, r=[5, 7, 9, 11, 13, 15, 18, 21, 24, 28, 32][t], target=m)  # title screen keeps its own sizes
     ts.paste(m, (mx - 40, my - 40), m)
 add("title_screen", ts)
 
