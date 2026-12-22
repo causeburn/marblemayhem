@@ -20,7 +20,8 @@ os.makedirs(OUT, exist_ok=True)
 SR = 44100
 
 MUSIC_GAIN = 0.27   # the loop's RMS is about -18.5 dBFS; this puts it near -30, well under the effects
-DROP_PEAK = 0.25   # user (2026-12-22): 0.70 and then 0.45 were still too loud; about 9 dB under the first cut
+DROP_RMS_DB = -38  # user (2026-12-22): peaks of 0.70, 0.45 and 0.25 were all too loud. Set by loudness now,
+                   # softened (highs and attack), to sit just above the music (about -30 dBFS RMS)
 COMBO_PEAK = 0.45
 
 
@@ -52,7 +53,13 @@ end = min(len(d), np.nonzero(np.abs(d) > 0.004)[0][-1] + int(0.02 * SR))
 d = d[start:end].copy()
 fade = int(0.015 * SR)
 d[-fade:] *= np.linspace(1, 0, fade)
-d *= DROP_PEAK / np.abs(d).max()
+# soften: roll the highs off above about 3.5 kHz (a bright click sounds louder than its level), and a 3 ms attack
+sp = np.fft.rfft(d)
+f = np.fft.rfftfreq(len(d), 1 / SR)
+d = np.fft.irfft(sp / np.sqrt(1 + (f / 3500) ** 4), len(d))
+att = int(0.003 * SR)
+d[:att] *= np.linspace(0, 1, att)
+d *= 10 ** (DROP_RMS_DB / 20) / np.sqrt(np.mean(d ** 2))
 drop_pcm = np.round(d * 32767).astype("<i2")
 
 
