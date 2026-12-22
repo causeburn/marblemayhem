@@ -21,7 +21,7 @@ SR = 44100
 
 MUSIC_GAIN = 0.27   # the loop's RMS is about -18.5 dBFS; this puts it near -30, well under the effects
 DROP_RMS_DB = -46  # user (2026-12-22): peaks 0.70, 0.45, 0.25 and then -38 dBFS RMS were all too loud. Set by loudness,
-                   # softened (highs and attack), to sit just above the music (about -30 dBFS RMS)
+                   # softened (highs and attack), a soft tick under the music (about -30 dBFS RMS)
 COMBO_PEAK = 0.45
 
 
