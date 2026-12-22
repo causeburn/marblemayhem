@@ -20,7 +20,7 @@ os.makedirs(OUT, exist_ok=True)
 SR = 44100
 
 MUSIC_GAIN = 0.27   # the loop's RMS is about -18.5 dBFS; this puts it near -30, well under the effects
-DROP_PEAK = 0.70
+DROP_PEAK = 0.45   # 0.70 was a bit loud on the Q2 (user, 2026-12-22): about 4 dB down
 COMBO_PEAK = 0.45
 
 
