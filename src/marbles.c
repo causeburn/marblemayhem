@@ -5,7 +5,8 @@
  * vanish in a flash and a rainbow burst. A marble left above the red line ends the game.
  *
  * Controls (Q2 Pod card-game input):
- *   wheel        move the dropper left and right (start screen: the sound setting)
+ *   wheel        move the dropper left and right
+ *   Prev/Next    start screen: the sound setting (sound on, music off, sound off)
  *   Centre       drop the marble (and start again after a game over)
  *   Play/Pause   Shake the jar, when a Shake is earned (gameview=1 or audio=1 in q2app)
  *   hold Return  quit
@@ -31,6 +32,8 @@
 #define KEY_RETURN 170
 #define KEY_PLAY 171
 #define KEY_CENTER 218
+#define KEY_PREV 222 /* the side buttons: back (left) and forward (right), sent to a game with audio=1 */
+#define KEY_NEXT 223
 
 /* layout, as in the approved mockup and tools/gen_assets.py */
 #define CX0 124
@@ -558,16 +561,13 @@ static void key(game *g, int down, int code) {
         else if (g->paused) g->paused = 0;
         else drop(g);
     } else if (code == KEY_PLAY && g->mode == 1 && !g->paused) shake(g);
-}
-static int wheel_acc; /* the start screen's wheel travel toward the next setting */
-static void wheel(game *g, int n) { /* 200 a turn, rising anticlockwise: clockwise goes right */
-    if (g->mode == 0) { /* the sound setting: a fifth of a turn a step, clockwise to the right */
-        wheel_acc -= n;
-        for (; wheel_acc >= 40; wheel_acc -= 40) sound_mode = (sound_mode + 1) % 3, sound_dirty = 1;
-        for (; wheel_acc <= -40; wheel_acc += 40) sound_mode = (sound_mode + 2) % 3, sound_dirty = 1;
-        return;
+    else if ((code == KEY_PREV || code == KEY_NEXT) && g->mode == 0) { /* the start screen's sound setting */
+        sound_mode = (sound_mode + (code == KEY_NEXT ? 1 : 2)) % 3;
+        sound_dirty = 1;
     }
-    if (g->over || g->paused) return;
+}
+static void wheel(game *g, int n) { /* 200 a turn, rising anticlockwise: clockwise goes right */
+    if (g->over || g->mode == 0 || g->paused) return;
     float r = RAD[g->held];
     g->ax = clampf(g->ax - n * 0.9f, CX0 + r, CX1 - r);
 }
@@ -642,13 +642,13 @@ static void render_title(game *g) {
     const unsigned *ts = assets_blob + spr_info[SPR_TITLE_SCREEN].off;
     for (int i = 0; i < W * H; ++i) canvas[i] = ts[i] & 0xffffff;
     draw_stars(g);
-    /* the sound setting: the wheel turns it, Centre starts */
+    /* the sound setting: the side buttons (Prev, Next) change it, Centre starts */
     static const char *const SOUND_NAME[] = { "SOUND ON", "MUSIC OFF", "SOUND OFF" };
     static const unsigned SOUND_COL[] = { 0x8cff8c, 0xffc83c, 0xff7878 };
     const char *sn = SOUND_NAME[sound_mode];
     int sw = text_w(sn), sx = W / 2 - sw / 2, sy = 230;
     shade(sx - 30, sy - 5, sx + sw + 29, sy + 20, 0x0a0a28, 190);
-    for (int i = 0; i < 7; ++i) { /* the wheel's arrows, either side */
+    for (int i = 0; i < 7; ++i) { /* arrows either side, for the Prev and Next buttons */
         fill(sx - 22 + i, sy + 7 - i, sx - 22 + i, sy + 8 + i, 0xffe650);
         fill(sx + sw + 21 - i, sy + 7 - i, sx + sw + 21 - i, sy + 8 + i, 0xffe650);
     }
